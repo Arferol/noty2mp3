@@ -1,0 +1,269 @@
+// Hudební jádro: MusicXML -> hlasy -> provedení (varhany/klavír) -> MIDI -> zvuk -> MP3.
+// Čas se počítá v dobách (čtvrťových notách).
+
+const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const EPS = 1e-6;
+export const GM = { piano: 0, organ: 19, choir: 52 };
+
+const kid = (el, name) => { for (const c of el.children) if (c.localName === name) return c; return null; };
+const kids = (el, name) => [...el.children].filter((c) => c.localName === name);
+const num = (el, name, d = 0) => { const k = el && kid(el, name); return k ? parseFloat(k.textContent) : d; };
+
+// ---------- MusicXML -> skladba
+// Vrací { title, hlasy: [{ staff, voice, notes: [{ t, d, midi, fermata }] }], length }
+export function parseMusicXML(text) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("Soubor není platné MusicXML.");
+  const title = doc.querySelector("work-title, movement-title")?.textContent?.trim() || "";
+  const voices = new Map();
+  let total = 0, partIdx = 0;
+  for (const part of doc.getElementsByTagName("part")) {
+    partIdx++;
+    let divisions = 1, mStart = 0;
+    const open = new Map(); // svázané noty: klíč -> nota
+    for (const m of kids(part, "measure")) {
+      let cur = 0, maxCur = 0, lastStart = 0;
+      for (const el of m.children) {
+        const tag = el.localName;
+        if (tag === "attributes") { const dv = kid(el, "divisions"); if (dv) divisions = parseFloat(dv.textContent) || 1; }
+        else if (tag === "backup") cur -= num(el, "duration") / divisions;
+        else if (tag === "forward") { cur += num(el, "duration") / divisions; maxCur = Math.max(maxCur, cur); }
+        else if (tag === "note") {
+          if (kid(el, "grace")) continue;
+          const isChord = !!kid(el, "chord");
+          const dur = num(el, "duration") / divisions;
+          const start = isChord ? lastStart : cur;
+          if (!isChord) { lastStart = cur; cur += dur; maxCur = Math.max(maxCur, cur); }
+          const pitch = kid(el, "pitch");
+          if (!pitch || kid(el, "rest")) continue;
+          const midi = 12 * (num(pitch, "octave") + 1) + STEP[kid(pitch, "step").textContent.trim()] + num(pitch, "alter");
+          const staff = partIdx * 10 + (num(el, "staff", 1) | 0);
+          const voice = kid(el, "voice")?.textContent.trim() || "1";
+          const key = `${staff}/${voice}`;
+          const nots = kid(el, "notations");
+          const fermata = !!(nots && kid(nots, "fermata"));
+          const ties = kids(el, "tie").map((t) => t.getAttribute("type"));
+          const t = mStart + start;
+          const tieKey = `${key}/${midi}`;
+          const prev = open.get(tieKey);
+          if (ties.includes("stop") && prev && Math.abs(prev.t + prev.d - t) < 0.01) {
+            prev.d += dur; prev.fermata = prev.fermata || fermata;
+            if (!ties.includes("start")) open.delete(tieKey);
+            continue;
+          }
+          if (!voices.has(key)) voices.set(key, { staff, voice, notes: [] });
+          const n = { t, d: dur, midi, fermata };
+          voices.get(key).notes.push(n);
+          if (ties.includes("start")) open.set(tieKey, n);
+        }
+      }
+      mStart += maxCur;
+    }
+    total = Math.max(total, mStart);
+  }
+  const list = [...voices.values()].filter((v) => v.notes.length);
+  for (const v of list) v.notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  list.sort((a, b) => a.staff - b.staff || mean(b) - mean(a));
+  return { title, voices: list, length: total };
+}
+
+const mean = (v) => v.notes.reduce((a, n) => a + n.midi, 0) / v.notes.length;
+
+// Spojí několik stran za sebe (hlasy se párují podle pořadí osnovy a výšky).
+export function concatScores(scores) {
+  if (scores.length === 1) return scores[0];
+  const out = { title: scores[0].title, voices: [], length: 0 };
+  for (const s of scores) {
+    s.voices.forEach((v, i) => {
+      const target = out.voices[i] || (out.voices[i] = { staff: v.staff, voice: v.voice, notes: [] });
+      for (const n of v.notes) target.notes.push({ ...n, t: n.t + out.length });
+    });
+    out.length += s.length;
+  }
+  return out;
+}
+
+// Popis rozpoznané sazby pro uživatele.
+export function describe(score) {
+  const staves = new Set(score.voices.map((v) => v.staff)).size;
+  const notes = score.voices.reduce((a, v) => a + v.notes.length, 0);
+  return { staves, voices: score.voices.length, notes, beats: score.length };
+}
+
+// Který hlas hraje pedál: u 3+ osnov celá spodní osnova, u 2 osnov nejnižší hlas spodní osnovy
+// (jen když spodní osnova má aspoň dva hlasy – jinak by v manuálu chyběl tenor).
+function pedalVoices(score) {
+  const staves = [...new Set(score.voices.map((v) => v.staff))].sort((a, b) => a - b);
+  const low = staves[staves.length - 1];
+  const onLow = score.voices.filter((v) => v.staff === low);
+  if (staves.length >= 3) return new Set(onLow);
+  if (staves.length === 2 && onLow.length >= 2) {
+    return new Set([onLow.reduce((a, b) => (mean(a) <= mean(b) ? a : b))]);
+  }
+  return new Set();
+}
+
+// ---------- provedení
+// settings: { instrument: 'organ'|'piano', tempo, verses, pedal16, transpose, melody, fermata, gap }
+export function perform(score, s) {
+  const fermataFactor = s.fermata ?? 1.75;
+  // koruny napříč všemi hlasy: konec -> (začátek, prodloužení)
+  const spans = new Map();
+  for (const v of score.voices) for (const n of v.notes) if (n.fermata) {
+    const end = Math.round((n.t + n.d) * 1000) / 1000;
+    const extra = n.d * (fermataFactor - 1);
+    const old = spans.get(end);
+    if (!old || old.extra < extra) spans.set(end, { start: n.t, end: n.t + n.d, extra });
+  }
+  const sp = [...spans.values()];
+  const retime = (t, d) => {
+    let shift = 0, ext = 0;
+    for (const f of sp) {
+      if (f.end <= t + EPS) shift += f.extra;
+      else if (f.start - EPS <= t && Math.abs(t + d - f.end) < EPS) ext += f.extra;
+    }
+    return [t + shift, d + ext];
+  };
+  let len = 0;
+  for (const v of score.voices) for (const n of v.notes) { const [t, d] = retime(n.t, n.d); len = Math.max(len, t + d); }
+
+  const organ = s.instrument === "organ";
+  const pedal = organ ? pedalVoices(score) : new Set();
+  const top = score.voices[0]; // nejvyšší hlas horní osnovy = melodie
+  const gap = s.gap ?? 2;
+  const events = []; // { t, d, midi, vel, ch }
+  for (let k = 0; k < Math.max(1, s.verses | 0); k++) {
+    const base = k * (len + gap);
+    for (const v of score.voices) {
+      const isPedal = pedal.has(v), isMel = s.melody && v === top && score.voices.length > 1;
+      for (const n of v.notes) {
+        const [t, d] = retime(n.t, n.d);
+        const midi = n.midi + (s.transpose | 0);
+        // u varhan krátce oddělit opakované tóny, ať se neslijí
+        const dd = Math.max(0.05, d - (organ ? Math.min(0.12, d * 0.08) : 0));
+        events.push({ t: base + t, d: dd, midi, vel: isMel ? 112 : isPedal ? 92 : 84, ch: isPedal ? 1 : isMel ? 2 : 0 });
+        if (isPedal && s.pedal16 && midi - 12 >= 21) events.push({ t: base + t, d: dd, midi: midi - 12, vel: 76, ch: 1 });
+      }
+    }
+  }
+  const program = organ ? GM.organ : GM.piano;
+  return {
+    events, tempo: s.tempo, beats: Math.max(1, s.verses | 0) * (len + gap) - gap,
+    programs: { 0: program, 1: GM.organ, 2: program },
+    volumes: { 0: s.melody ? 92 : 110, 1: 112, 2: 127 },
+  };
+}
+
+// ---------- MIDI (Standard MIDI File, formát 0)
+export function toMidi(perf) {
+  const TPQ = 480;
+  const ev = [];
+  for (const [ch, prog] of Object.entries(perf.programs)) ev.push({ tick: 0, ord: 0, bytes: [0xc0 | ch, prog] });
+  for (const [ch, vol] of Object.entries(perf.volumes || {})) ev.push({ tick: 0, ord: 0, bytes: [0xb0 | ch, 7, vol] });
+  for (const e of perf.events) {
+    const a = Math.round(e.t * TPQ), b = Math.max(a + 1, Math.round((e.t + e.d) * TPQ));
+    const note = Math.max(0, Math.min(127, e.midi));
+    ev.push({ tick: a, ord: 2, bytes: [0x90 | e.ch, note, e.vel] });
+    ev.push({ tick: b, ord: 1, bytes: [0x80 | e.ch, note, 0] }); // vypnutí před zapnutím ve stejný okamžik
+  }
+  ev.sort((x, y) => x.tick - y.tick || x.ord - y.ord);
+  const usPerBeat = Math.round(60000000 / perf.tempo);
+  const data = [0x00, 0xff, 0x51, 0x03, (usPerBeat >> 16) & 255, (usPerBeat >> 8) & 255, usPerBeat & 255];
+  const vlq = (n) => { const o = [n & 0x7f]; while ((n >>= 7)) o.unshift((n & 0x7f) | 0x80); return o; };
+  let last = 0;
+  for (const e of ev) { data.push(...vlq(e.tick - last), ...e.bytes); last = e.tick; }
+  data.push(...vlq(TPQ * 2), 0xff, 0x2f, 0x00);
+  const len = data.length;
+  return new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, (TPQ >> 8) & 255, TPQ & 255,
+    0x4d, 0x54, 0x72, 0x6b, (len >>> 24) & 255, (len >> 16) & 255, (len >> 8) & 255, len & 255, ...data,
+  ]);
+}
+
+// ---------- zvuk (FluidSynth ve WebAssembly)
+let synthReady = null;
+export function prepareSynth(sf2Promise) {
+  synthReady ??= (async () => {
+    await JSSynth.waitForReady();
+    return await sf2Promise;
+  })();
+  return synthReady;
+}
+
+// Vyrenderuje MIDI do stereo PCM. onProgress(0..1)
+export async function renderAudio(midi, perf, organ, onProgress, rate = 44100) {
+  const sf2 = await synthReady;
+  const synth = new JSSynth.Synthesizer();
+  synth.init(rate);
+  try {
+    const id = await synth.loadSFont(sf2.slice(0));
+    for (const [ch, prog] of Object.entries(perf.programs)) synth.midiProgramSelect(+ch, id, 0, prog);
+    synth.setGain(organ ? 0.35 : 0.6);
+    if (synth.setReverb) synth.setReverb(organ ? 0.85 : 0.5, organ ? 0.25 : 0.4, 0.9, organ ? 0.75 : 0.35);
+    await synth.addSMFDataToPlayer(midi.buffer.slice(midi.byteOffset, midi.byteOffset + midi.byteLength));
+    await synth.playPlayer();
+    const seconds = (perf.beats * 60) / perf.tempo + 3;
+    const total = Math.ceil(seconds * rate);
+    const L = new Float32Array(total), R = new Float32Array(total);
+    const block = 4096; const bl = new Float32Array(block), br = new Float32Array(block);
+    for (let o = 0; o < total; o += block) {
+      synth.render([bl, br]);
+      const n = Math.min(block, total - o);
+      L.set(bl.subarray(0, n), o); R.set(br.subarray(0, n), o);
+      if ((o / block) % 64 === 0) { onProgress?.(o / total); await new Promise((r) => setTimeout(r, 0)); }
+    }
+    // jemné doznění na konci, ať zvuk neutne
+    const fade = Math.min(total, rate);
+    for (let i = 0; i < fade; i++) { const g = i / fade; L[total - 1 - i] *= g; R[total - 1 - i] *= g; }
+    normalize(L, R);
+    onProgress?.(1);
+    return { L, R, rate };
+  } finally {
+    try { synth.close(); } catch { /* nic */ }
+  }
+}
+
+function normalize(L, R, target = 0.89) {
+  let peak = 1e-9;
+  for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+  const g = target / peak;
+  for (let i = 0; i < L.length; i++) { L[i] *= g; R[i] *= g; }
+}
+
+// ---------- MP3 (lamejs)
+export async function toMp3(audio, onProgress, kbps = 160) {
+  const enc = new lamejs.Mp3Encoder(2, audio.rate, kbps);
+  const toI16 = (f, o, n) => { const a = new Int16Array(n); for (let i = 0; i < n; i++) { const v = f[o + i]; a[i] = v < -1 ? -32768 : v > 1 ? 32767 : v * 32767; } return a; };
+  const chunks = []; const step = 1152 * 40;
+  for (let o = 0; o < audio.L.length; o += step) {
+    const n = Math.min(step, audio.L.length - o);
+    const buf = enc.encodeBuffer(toI16(audio.L, o, n), toI16(audio.R, o, n));
+    if (buf.length) chunks.push(new Uint8Array(buf));
+    if ((o / step) % 20 === 0) { onProgress?.(o / audio.L.length); await new Promise((r) => setTimeout(r, 0)); }
+  }
+  const end = enc.flush(); if (end.length) chunks.push(new Uint8Array(end));
+  onProgress?.(1);
+  return new Blob(chunks, { type: "audio/mpeg" });
+}
+
+// Má sazba hlas, který může hrát pedál?
+export function hasPedal(score) { return pedalVoices(score).size > 0; }
+
+// ---------- ZIP (bez komprese) pro MIDI + MusicXML
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+export function makeZip(files) { // files: [{ name, data: Uint8Array|string }]
+  const enc = new TextEncoder(); const parts = []; const central = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >> 8) & 255], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const data = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+    const name = enc.encode(f.name), crc = crc32(data);
+    const head = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...head]), name, data);
+    central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...head, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((a, p) => a + p.length, 0);
+  const end = new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
+  return new Blob([...parts, ...central, end], { type: "application/zip" });
+}

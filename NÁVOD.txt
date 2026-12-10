@@ -1,0 +1,65 @@
+NOTY DO MP3
+===========
+
+Aplikace přečte noty z PDF nebo fotky (kancionál, chorálník) a zahraje je
+jako varhanní nebo klavírní doprovod. Výsledek stáhnete jako MP3, MIDI nebo
+MusicXML. Všechno běží ve vašem prohlížeči, soubory se nikam neodesílají.
+
+
+SPUŠTĚNÍ NA VLASTNÍM POČÍTAČI (nic se neinstaluje)
+--------------------------------------------------
+Windows:  dvakrát klikněte na "Noty do MP3.exe".
+          Windows může napoprvé ukázat varování "Systém Windows ochránil
+          váš počítač" (program není digitálně podepsaný). Klikněte na
+          "Další informace" a "Přesto spustit".
+Linux:    spusťte ./noty2mp3-linux (případně nejdřív: chmod +x noty2mp3-linux)
+
+Otevře se prohlížeč s aplikací. Malé okno programu nechte otevřené – jeho
+zavřením aplikaci ukončíte. Složka "app" musí ležet vedle programu.
+
+Při prvním rozpoznávání se modely načtou (asi 145 MB z disku), další
+spuštění už jsou rychlejší.
+
+
+ZVEŘEJNĚNÍ NA WEBU (aby aplikaci mohl otevřít kdokoli odkazem)
+-------------------------------------------------------------
+Obsah složky "app" je obyčejný statický web. Stačí ho nahrát na jakýkoli
+webhosting – nepotřebuje PHP ani databázi. Musí běžet na https.
+
+  GitHub Pages (zdarma):
+    1. Na github.com založte nový veřejný repozitář, např. "noty2mp3".
+    2. Nahrajte do něj obsah složky "app" (index.html musí být v kořeni).
+    3. Settings > Pages > Source: "Deploy from a branch", větev main, složka / (root).
+    4. Za minutu je aplikace na https://<vaše-jméno>.github.io/noty2mp3/
+
+  Synology NAS (Web Station):
+    Nakopírujte obsah složky "app" do sdílené složky "web" a otevřete ji
+    přes https adresu NASu.
+
+Na webu běží rozpoznávání v jednom vlákně, takže je asi o třetinu pomalejší
+než přes spouštěč na vlastním počítači.
+
+
+TIPY
+----
+- Fotografujte rovně, bez stínu a celou stránku. Jedna píseň na soubor.
+- Tištěné noty fungují dobře, rukopis ne. Akordy a text písně se nečtou.
+- Rozpoznané noty vždy porovnejte s originálem. Chybu opravíte v programu
+  MuseScore: stáhněte "MIDI + MusicXML (ZIP)", otevřete .musicxml
+  v MuseScore, opravte, uložte (Exportovat > MusicXML) a nahrajte zpět.
+- Varhany: nejnižší hlas hraje pedál, volitelně s 16' (o oktávu níž).
+- Nastavíte tempo, počet slok, transpozici a zvýraznění melodie.
+
+
+LICENCE A PODĚKOVÁNÍ
+--------------------
+Rozpoznávání not: homr (https://github.com/liebharc/homr), licence AGPL-3.0.
+  Zdrojový kód homr je v app/py/homr.zip, úpravy pro prohlížeč v homr_web.py.
+  Modely homr byly trénovány i na datech pouze pro nekomerční použití –
+  aplikace je určena pro nekomerční účely.
+Python v prohlížeči: Pyodide (MPL-2.0), NumPy, OpenCV, Pillow.
+Neuronové sítě: ONNX Runtime Web (MIT).
+Sazba not: Verovio (LGPL-3.0).   PDF: pdf.js (Apache-2.0).
+Zvuk: FluidSynth / js-synthesizer (LGPL-2.1, BSD-3), zvuková banka
+  FluidR3 GM (MIT) – výběr klavíru, varhan a sboru.
+MP3: lamejs (LGPL-3.0).
