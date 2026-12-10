@@ -267,3 +267,21 @@ export function makeZip(files) { // files: [{ name, data: Uint8Array|string }]
   const end = new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
   return new Blob([...parts, ...central, end], { type: "application/zip" });
 }
+
+// ---------- WAV (16 bit, stereo) pro přehrávání v prvku <audio> – na iOS spolehlivější než WebAudio
+export function toWav(audio) {
+  const n = audio.L.length, bytes = 44 + n * 4;
+  const buf = new ArrayBuffer(bytes), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, bytes - 8, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+  v.setUint32(24, audio.rate, true); v.setUint32(28, audio.rate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 4, true);
+  const pcm = new Int16Array(buf, 44, n * 2);
+  for (let i = 0, j = 0; i < n; i++) {
+    let l = audio.L[i], r = audio.R[i];
+    l = l < -1 ? -1 : l > 1 ? 1 : l; r = r < -1 ? -1 : r > 1 ? 1 : r;
+    pcm[j++] = l * 32767; pcm[j++] = r * 32767;
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
