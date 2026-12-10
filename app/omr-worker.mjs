@@ -1,6 +1,5 @@
 // Rozpoznávání not v prohlížeči: homr (Python v Pyodide) + neuronové sítě v onnxruntime-web.
 // Běží ve Web Workeru, aby stránka během výpočtu nezamrzla.
-import * as ort from "./ort/ort.wasm.min.mjs";
 import { loadPyodide } from "./pyodide/pyodide.mjs";
 
 const BASE = new URL("./", import.meta.url).href;
@@ -12,7 +11,7 @@ const MODELS = {
   decoder: ["models/decoder.onnx.part0", "models/decoder.onnx.part1"],
 };
 
-let py = null, homr = null;
+let py = null, homr = null, ort = null;
 const sessions = {};
 
 const post = (m) => self.postMessage(m);
@@ -44,13 +43,26 @@ async function fetchCached(path, onBytes) {
   return out;
 }
 
-async function init(sizes) {
+async function init(sizes, opts = {}) {
   const total = Object.values(MODELS).flat().reduce((a, p) => a + (sizes[p] || 0), 0);
   let got = 0;
   const tick = (n) => { got += n; status("Stahuji modely pro rozpoznávání not", got, total); };
 
-  ort.env.wasm.wasmPaths = BASE + "ort/";
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  // Vícevláknové ONNX Runtime jen tam, kde to prohlížeč opravdu dovolí (spouštěč s izolací stránky).
+  // Jinde (GitHub Pages, iPad/iPhone) jednovláknové sestavení 1.18 s běžnou pamětí –
+  // vícevláknové si rezervuje velkou sdílenou paměť a Safari to odmítne ("Out of memory").
+  if (self.crossOriginIsolated && !opts.single) {
+    ort = await import("./ort/ort.wasm.min.mjs");
+    ort.env.wasm.wasmPaths = BASE + "ort/";
+    ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
+  } else {
+    const code = await (await fetch(BASE + "ort118/ort.wasm.min.js")).text();
+    (0, eval)(code + "\n;self.__ort118 = ort;");
+    ort = self.__ort118;
+    ort.env.wasm.wasmPaths = BASE + "ort118/";
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.proxy = false;
+  }
 
   // Python + homr
   status("Spouštím Python v prohlížeči");
@@ -166,7 +178,7 @@ await homr_web.recognize("/tmp/page.png", _Backend(), _progress)
 self.onmessage = async (e) => {
   const m = e.data;
   try {
-    if (m.type === "init") { await init(m.sizes || {}); post({ type: "ready" }); }
+    if (m.type === "init") { await init(m.sizes || {}, m.opts || {}); post({ type: "ready" }); }
     else if (m.type === "recognize") { await recognize(m.id, m.bytes); }
   } catch (err) {
     post({ type: "error", id: m.id, message: String(err && err.message || err) });
