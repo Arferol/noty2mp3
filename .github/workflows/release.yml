@@ -1,0 +1,31 @@
+name: Vydat balíček pro Windows a Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      verze:
+        description: "Označení verze, např. v1.0"
+        required: true
+        default: "v1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Sestavit spouštěče a balíček
+        run: ./tools/build_launcher.sh
+      - name: Vytvořit vydání
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ inputs.verze }}" "dist/Noty do MP3.zip" \
+            --target "${{ github.sha }}" \
+            --title "Noty do MP3 ${{ inputs.verze }}" \
+            --notes "Balíček pro spuštění na vlastním počítači. Stáhněte **Noty do MP3.zip**, rozbalte a spusťte \`Noty do MP3.exe\` (Windows) nebo \`noty2mp3-linux\` (Linux). Návod je v souboru NÁVOD.txt."
