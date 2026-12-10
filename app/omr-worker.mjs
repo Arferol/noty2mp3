@@ -18,8 +18,10 @@ const post = (m) => self.postMessage(m);
 const status = (text, done = 0, total = 0) => post({ type: "status", text, done, total });
 
 // Stáhne soubor (s mezipamětí prohlížeče, ať se příště nestahuje znovu) a hlásí průběh.
+let SIZES = {};
 async function fetchCached(path, onBytes) {
-  const url = BASE + path;
+  // velikost souboru v adrese: po aktualizaci aplikace se nepoužije stará verze z mezipaměti
+  const url = BASE + path + (SIZES[path] ? `?v=${SIZES[path]}` : "");
   let cache = null;
   try { cache = await caches.open(CACHE); } catch { /* bez mezipaměti */ }
   if (cache) {
@@ -39,11 +41,17 @@ async function fetchCached(path, onBytes) {
   }
   const out = new Uint8Array(len); let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
-  if (cache) { try { await cache.put(url, new Response(out.slice())); } catch { /* plná mezipaměť */ } }
+  if (cache) {
+    try {
+      for (const k of await cache.keys()) if (k.url.split("?")[0] === BASE + path && k.url !== url) await cache.delete(k);
+      await cache.put(url, new Response(out.slice()));
+    } catch { /* plná mezipaměť */ }
+  }
   return out;
 }
 
 async function init(sizes, opts = {}) {
+  SIZES = sizes || {};
   const total = Object.values(MODELS).flat().reduce((a, p) => a + (sizes[p] || 0), 0);
   let got = 0;
   const tick = (n) => { got += n; status("Stahuji modely pro rozpoznávání not", got, total); };
