@@ -55,6 +55,11 @@ MusicXML ──Verovio──► noty na obrazovce
 3. Workflow `Zveřejnit aplikaci na GitHub Pages` se spustí při každé změně ve složce `app/`
    (případně ručně v záložce Actions).
 
+## Vydání balíčku pro Windows a Linux
+
+V záložce Actions spusťte workflow `Vydat balíček pro Windows a Linux` (Run workflow,
+zadejte verzi, např. `v1.0`). Sestaví spouštěče a nahraje `Noty do MP3.zip` do Releases.
+
 ## Licence
 
 Kód je pod licencí **AGPL-3.0** (stejně jako homr, ze kterého vychází). Modely homr
