@@ -382,7 +382,10 @@ async function handle(file) {
     }
   } catch (e) {
     console.error(e);
-    fail(`Noty se nepodařilo přečíst: ${e.message || e}`);
+    const msg = String(e.message || e);
+    fail(/memory|paměť/i.test(msg)
+      ? "Na tomto zařízení došla paměť. Zavřete ostatní panely prohlížeče a zkuste to znovu, případně použijte počítač. (" + msg + ")"
+      : `Noty se nepodařilo přečíst: ${msg}`);
   }
 }
 

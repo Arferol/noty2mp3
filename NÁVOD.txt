@@ -58,7 +58,7 @@ Rozpoznávání not: homr (https://github.com/liebharc/homr), licence AGPL-3.0.
   Modely homr byly trénovány i na datech pouze pro nekomerční použití –
   aplikace je určena pro nekomerční účely.
 Python v prohlížeči: Pyodide (MPL-2.0), NumPy, OpenCV, Pillow.
-Neuronové sítě: ONNX Runtime Web (MIT).
+Neuronové sítě: ONNX Runtime Web 1.31 a 1.18 (MIT).
 Sazba not: Verovio (LGPL-3.0).   PDF: pdf.js (Apache-2.0).
 Zvuk: FluidSynth / js-synthesizer (LGPL-2.1, BSD-3), zvuková banka
   FluidR3 GM (MIT) – výběr klavíru, varhan a sboru.
