@@ -231,6 +231,7 @@ footer a{color:inherit}
 <script src="lib/lamejs.iife.js"></script>
 <script type="module">
 import * as M from "./music.js";
+import { BLANK_MSG, MAX_PAGES, imageToPng, pdfToPngs } from "./pages.js";
 {
 
 const $ = (id) => document.getElementById(id);
@@ -320,62 +321,6 @@ function fail(msg) {
   const el = $("error"); el.textContent = msg; show(el, true);
 }
 
-// ---------- vstup: PDF / obrázek / MusicXML -> stránky PNG
-async function canvasPng(canvas) { const b = await new Promise((r) => canvas.toBlob(r, "image/png")); return new Uint8Array(await b.arrayBuffer()); }
-async function imageToPng(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-  if (isBlank(c)) throw new Error(BLANK_MSG);
-  return [{ png: await canvasPng(c), url: c.toDataURL("image/jpeg", 0.6) }];
-}
-// Je plátno prázdné (skoro celé bílé)? Na iPadu se PDF někdy vykreslí jako bílá stránka.
-function isBlank(c) {
-  const w = 96, h = Math.max(1, Math.round((w * c.height) / c.width));
-  const s = document.createElement("canvas"); s.width = w; s.height = h;
-  const g = s.getContext("2d", { willReadFrequently: true });
-  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(c, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h).data; let dark = 0;
-  for (let i = 0; i < d.length; i += 4) if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 180) dark++;
-  return dark < w * h * 0.003;
-}
-const BLANK_MSG = "Stránka se na tomto zařízení vykreslila prázdná, takže v ní nejsou vidět noty. Zkuste stránku vyfotit, nebo z PDF udělat snímek obrazovky a nahrát ten obrázek.";
-
-async function pdfToPngs(file) {
-  const pdfjs = await import("./lib/pdf.min.mjs");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("./lib/pdf.worker.min.mjs", location.href).href;
-  // bez ImageDecoderu, OffscreenCanvasu a hardwarové akcelerace – na iOS s nimi bývají bílé stránky
-  const task = pdfjs.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
-    isImageDecoderSupported: false, isOffscreenCanvasSupported: false, enableHWA: false,
-  });
-  const doc = await task.promise;
-  const out = [];
-  try {
-    for (let p = 1; p <= Math.min(doc.numPages, 12); p++) {
-      $("stage").textContent = `Čtu PDF – strana ${p} z ${doc.numPages}`;
-      const page = await doc.getPage(p);
-      const vp0 = page.getViewport({ scale: 1 });
-      let done = null;
-      for (const maxW of [2480, 1600]) { // když vyjde bílá stránka, zkusit menší rozlišení
-        const vp = page.getViewport({ scale: Math.min(4, maxW / vp0.width) });
-        const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-        try { await page.render({ canvasContext: g, viewport: vp, canvas: c }).promise; } catch (e) { console.warn(e); continue; }
-        if (!isBlank(c)) { done = { png: await canvasPng(c), url: c.toDataURL("image/jpeg", 0.5) }; break; }
-        c.width = c.height = 0; // uvolnit paměť plátna (iOS)
-      }
-      page.cleanup();
-      if (!done) throw new Error(BLANK_MSG);
-      out.push(done);
-    }
-  } finally {
-    task.destroy();
-  }
-  return out;
-}
-
 // ---------- hlavní tok
 let score = null, xmls = [], baseName = "noty";
 async function handle(file) {
@@ -388,13 +333,16 @@ async function handle(file) {
   baseName = (file.name || "noty").replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim() || "noty";
   show($("drop"), false); show($("result"), false); show($("busy"), true); document.body.classList.remove("docked");
   $("preview").removeAttribute("src"); show($("preview"), false);
+  let skipped = 0;
   try {
     const name = file.name.toLowerCase();
     if (/\.(musicxml|xml)$/.test(name)) {
       xmls = [await file.text()];
     } else {
       $("stage").textContent = "Připravuji stránku"; progress("Připravuji stránku", 0, 0);
-      const pages = name.endsWith(".pdf") || file.type === "application/pdf" ? await pdfToPngs(file) : await imageToPng(file);
+      const isPdf = name.endsWith(".pdf") || file.type === "application/pdf";
+      const pages = isPdf ? await pdfToPngs(file, (p, n) => { $("stage").textContent = `Čtu PDF – strana ${p} z ${n}`; }) : await imageToPng(file);
+      skipped = (pages.total || pages.length) - pages.length;
       pageCount = pages.length;
       startOmr();
       $("preview").src = pages[0].url; show($("preview"), true);
@@ -402,14 +350,14 @@ async function handle(file) {
       xmls = [];
       for (let i = 0; i < pages.length; i++) { pageNo = i + 1; $("preview").src = pages[i].url; xmls.push(await recognizePage(pages[i].png)); }
     }
-    const parsed = xmls.map((x) => M.parseMusicXML(x));
-    score = M.concatScores(parsed);
+    score = M.parsePages(xmls);
     const info = M.describe(score);
     if (!info.notes) throw new Error("V souboru jsem nenašel žádné noty. Zkuste ostřejší fotku celé stránky.");
     $("songTitle").textContent = score.title || baseName;
     $("summary").textContent = `· ${info.staves} ${info.staves === 1 ? "osnova" : info.staves < 5 ? "osnovy" : "osnov"} · ${info.voices} ${info.voices === 1 ? "hlas" : info.voices < 5 ? "hlasy" : "hlasů"} · ${info.notes} not`;
     const h = $("hint");
     h.textContent = "Projděte noty a porovnejte je s originálem. Chybu opravíte v MuseScore: stáhněte MIDI + MusicXML, opravte a nahrajte MusicXML zpět.";
+    if (skipped > 0) h.textContent = `PDF má ${MAX_PAGES + skipped} stran, aplikace přečetla jen prvních ${MAX_PAGES}. Zbytek nahrajte jako samostatný soubor. ${h.textContent}`;
     show(h, true);
     $("pages").innerHTML = "";
     show($("busy"), false); show($("result"), true); document.body.classList.add("docked");
@@ -425,7 +373,7 @@ async function handle(file) {
     fail(/memory|paměť/i.test(msg)
       ? "Na tomto zařízení došla paměť. Zavřete ostatní panely prohlížeče a zkuste to znovu, případně použijte počítač. (" + msg + ")"
       : msg === BLANK_MSG ? msg
-      : /No staffs found|nenašel žádné notové osnovy/.test(msg) ? "Na obrázku jsem nenašel žádné notové osnovy. Zkuste ostřejší a rovnější fotku celé stránky, bez stínu."
+      : /No staffs found|No noteheads or clefs found|nenašel žádné notové osnovy/.test(msg) ? "Na obrázku jsem nenašel žádné notové osnovy. Zkuste ostřejší a rovnější fotku celé stránky, bez stínu."
       : `Noty se nepodařilo přečíst: ${msg}`);
   }
 }
