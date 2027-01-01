@@ -10,7 +10,7 @@ const kids = (el, name) => [...el.children].filter((c) => c.localName === name);
 const num = (el, name, d = 0) => { const k = el && kid(el, name); return k ? parseFloat(k.textContent) : d; };
 
 // ---------- MusicXML -> skladba
-// Vrací { title, voices: [{ staff, voice, notes: [{ t, d, midi, fermata }] }], length }
+// Vrací { title, voices: [{ staff, voice, notes: [{ t, d, midi, fermata, ids }] }], length }; ids = noty v zápisu (viz edit.js)
 export const parseMusicXML = (text) => parsePages([text]);
 
 // Spojí strany za sebe a rozvine repetice (i když začínají na jedné straně a končí na jiné).
@@ -26,12 +26,12 @@ export function parsePages(texts) {
       const slot = slotOf[m.page].get(`${n.staff}/${n.voice}`);
       const t = mStart + n.t, tieKey = `${slot.key}/${n.midi}`, prev = open.get(tieKey);
       if (n.tieStop && prev && Math.abs(prev.t + prev.d - t) < 0.01) {
-        prev.d += n.d; prev.fermata = prev.fermata || n.fermata;
+        prev.d += n.d; prev.fermata = prev.fermata || n.fermata; prev.ids.push(n.id);
         if (!n.tieStart) open.delete(tieKey);
         continue;
       }
       if (!voices.has(slot.key)) voices.set(slot.key, { staff: slot.staff, voice: slot.voice, notes: [] });
-      const note = { t, d: n.d, midi: n.midi, fermata: n.fermata };
+      const note = { t, d: n.d, midi: n.midi, fermata: n.fermata, ids: [n.id] };
       voices.get(slot.key).notes.push(note);
       if (n.tieStart) open.set(tieKey, note);
     }
@@ -78,6 +78,7 @@ function readPage(text) {
           const nots = kid(el, "notations");
           const ties = kids(el, "tie").map((t) => t.getAttribute("type"));
           out.notes.push({
+            id: el.id,
             staff: partIdx * 10 + (num(el, "staff", 1) | 0), voice: kid(el, "voice")?.textContent.trim() || "1",
             t: start, d: dur, midi: 12 * (num(pitch, "octave") + 1) + STEP[kid(pitch, "step").textContent.trim()] + num(pitch, "alter"),
             fermata: !!(nots && kid(nots, "fermata")), tieStart: ties.includes("start"), tieStop: ties.includes("stop"),
@@ -212,7 +213,8 @@ export function perform(score, s) {
   }
   const program = organ ? GM.organ : GM.piano;
   return {
-    events, tempo: s.tempo, beats: Math.max(1, s.verses | 0) * (len + gap) - gap,
+    events, tempo: s.tempo, at: (t) => retime(t, 0)[0], // kdy v provedení (první sloka) zazní doba t
+    beats: Math.max(1, s.verses | 0) * (len + gap) - gap,
     programs: { 0: program, 1: program, 2: program },
     volumes: { 0: s.melody ? 92 : 110, 1: 112, 2: 127 },
   };

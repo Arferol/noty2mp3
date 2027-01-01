@@ -6,7 +6,9 @@ MP3, MIDI nebo MusicXML. Všechno běží přímo v prohlížeči – nic se nei
 soubory se nikam neodesílají.
 
 - rozpoznání not z PDF (i vícestránkového), fotky z mobilu nebo skenu
-- zobrazení rozpoznaných not ke kontrole; opravy přes MuseScore (MusicXML tam a zpět)
+- opravy špatně přečtených not přímo v aplikaci: klepnutím na notu se změní výška, délka, posuvka,
+  koruna nebo ligatura, nota se přidá či smaže; vedle je vidět stejné místo v originálu
+- upozornění na takty, kde nesedí délky not; složitější úpravy jdou udělat v MuseScore (MusicXML tam a zpět)
 - varhany s pedálem (nejnižší hlas, volitelně s 16′) nebo klavír
 - tempo, počet slok, transpozice, zvýraznění melodie, koruny (fermaty)
 
@@ -25,7 +27,7 @@ procesoru v každém prohlížeči. Podrobnosti v [NÁVOD.txt](NÁVOD.txt).
 ```
 PDF / fotka ──pdf.js / canvas──► PNG ──homr (Pyodide + ONNX Runtime Web)──► MusicXML
 MusicXML ──► hlasy, pedál, koruny, sloky ──► MIDI ──FluidSynth (WASM)──► zvuk ──lamejs──► MP3
-MusicXML ──Verovio──► noty na obrazovce
+MusicXML ──Verovio──► noty na obrazovce ──klepnutí, edit.js──► opravený MusicXML
 ```
 
 - Rozpoznávání not dělá [homr](https://github.com/liebharc/homr). Jeho Python kód
@@ -63,7 +65,7 @@ npx playwright install chromium
 npm test
 ```
 
-Testují načítání PDF (včetně not vložených jako obrázek), repetice, spojování stran
+Testují načítání PDF (včetně not vložených jako obrázek), repetice, spojování stran, opravy not
 a jeden celý průchod od PDF k MP3. Na GitHubu běží u každého pull requestu.
 
 ## Zapnutí GitHub Pages

@@ -5,7 +5,7 @@
 const CACHE = "noty2mp3-aplikace";
 const SCOPE = self.registration.scope;
 // základ aplikace, který se uloží hned; ostatní se ukládá při prvním použití
-const SHELL = ["index.html", "music.js", "pages.js", "omr-worker.mjs", "verovio-worker.js", "sizes.json", "manifest.webmanifest",
+const SHELL = ["index.html", "music.js", "edit.js", "pages.js", "omr-worker.mjs", "verovio-worker.js", "sizes.json", "manifest.webmanifest",
   "lib/libfluidsynth-2.4.6.js", "lib/js-synthesizer.min.js", "lib/lamejs.iife.js"];
 // Safari (a všechny prohlížeče na iOS) vícevláknové sítě nezvládne – tam se hlavičky nepřidávají
 const WEBKIT = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
