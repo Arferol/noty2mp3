@@ -5,9 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noty do MP3</title>
 <meta name="claude:search" content="Webová aplikace, která přečte notový zápis z PDF nebo fotky a zahraje ho jako varhanní nebo klavírní doprovod. Uživatel nahraje stránku z kancionálu nebo chorálníku, zkontroluje rozpoznané noty, nastaví tempo, počet slok, pedál a transpozici a stáhne MP3, MIDI nebo MusicXML. Vypadá jako čistý list notového papíru s červenými rubrikami jako v liturgických knihách. Jinak též rozpoznávání not (OMR), převod not na zvuk, přehrávač chorálů.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/ikona-192.png">
+<link rel="apple-touch-icon" href="icons/ikona-180.png">
 <style>
+@font-face{font-family:Spectral;font-weight:500;font-display:swap;src:url(fonts/spectral-latin-ext-500-normal.woff2) format("woff2");unicode-range:U+0,U+D,U+20,U+A0,U+100-130,U+132-148,U+14A-151,U+154-17F,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1C4-1CC,U+1E6-1E7,U+1EA-1EB,U+1FA-21B,U+22A-22D,U+230-233,U+237,U+259,U+2B9-2BA,U+2BC,U+2BE-2BF,U+2C7-2CC,U+2DD,U+300-301,U+303-304,U+306-309,U+30B-30C,U+30F,U+311,U+31B,U+323,U+326,U+328,U+32E,U+331,U+1E08-1E09,U+1E0C-1E0F,U+1E14-1E17,U+1E1C-1E1D,U+1E20-1E21,U+1E24-1E25,U+1E2A-1E2B,U+1E2E-1E2F,U+1E36-1E37,U+1E3A-1E3B,U+1E42-1E49,U+1E4C-1E53,U+1E5A-1E5B,U+1E5E-1E69,U+1E6C-1E6F,U+1E78-1E7B,U+1E80-1E85,U+1E8E-1E8F,U+1E92-1E93,U+1E97,U+1E9E,U+1EF2-1EF9,U+2020,U+20A1,U+20A3-20A4,U+20A6-20A7,U+20A9,U+20AB,U+20AD,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2113,U+A7B6}
+@font-face{font-family:Spectral;font-weight:500;font-display:swap;src:url(fonts/spectral-latin-500-normal.woff2) format("woff2");unicode-range:U+0,U+D,U+20-7E,U+A0-AC,U+AE-FF,U+131,U+152-153,U+1FA-1FB,U+22A-22D,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-304,U+308-30A,U+323,U+327,U+1E08-1E09,U+1E2E-1E2F,U+1E4C-1E4F,U+1EA0-1EA1,U+1EA4-1EAD,U+1EB8-1EB9,U+1EBE-1EC7,U+1ECC-1ECD,U+1ED0-1ED9,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+@font-face{font-family:Spectral;font-weight:700;font-display:swap;src:url(fonts/spectral-latin-ext-700-normal.woff2) format("woff2");unicode-range:U+0,U+D,U+20,U+A0,U+100-130,U+132-148,U+14A-151,U+154-17F,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1C4-1CC,U+1E6-1E7,U+1EA-1EB,U+1FA-21B,U+22A-22D,U+230-233,U+237,U+259,U+2B9-2BA,U+2BC,U+2BE-2BF,U+2C7-2CC,U+2DD,U+300-301,U+303-304,U+306-309,U+30B-30C,U+30F,U+311,U+31B,U+323,U+326,U+328,U+32E,U+331,U+1E08-1E09,U+1E0C-1E0F,U+1E14-1E17,U+1E1C-1E1D,U+1E20-1E21,U+1E24-1E25,U+1E2A-1E2B,U+1E2E-1E2F,U+1E36-1E37,U+1E3A-1E3B,U+1E42-1E49,U+1E4C-1E53,U+1E5A-1E5B,U+1E5E-1E69,U+1E6C-1E6F,U+1E78-1E7B,U+1E80-1E85,U+1E8E-1E8F,U+1E92-1E93,U+1E97,U+1E9E,U+1EF2-1EF9,U+2020,U+20A1,U+20A3-20A4,U+20A6-20A7,U+20A9,U+20AB,U+20AD,U+20B1-20B2,U+20B4-20B5,U+20B8-20BA,U+20BC-20BD,U+2113,U+A7B6}
+@font-face{font-family:Spectral;font-weight:700;font-display:swap;src:url(fonts/spectral-latin-700-normal.woff2) format("woff2");unicode-range:U+0,U+D,U+20-7E,U+A0-AC,U+AE-FF,U+131,U+152-153,U+1FA-1FB,U+22A-22D,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-304,U+308-30A,U+323,U+327,U+1E08-1E09,U+1E2E-1E2F,U+1E4C-1E4F,U+1EA0-1EA1,U+1EA4-1EAD,U+1EB8-1EB9,U+1EBE-1EC7,U+1ECC-1ECD,U+1ED0-1ED9,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(fonts/inter-latin-ext-wght-normal.woff2) format("woff2-variations");unicode-range:U+0,U+20,U+A0,U+100-130,U+132-148,U+14A-151,U+154-1C3,U+1C5-254,U+256-27B,U+27E-284,U+286-290,U+292-2A4,U+2A6-2BA,U+2BC-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-301,U+303-304,U+306-309,U+30C,U+30F,U+31B,U+323,U+326,U+328,U+1D00,U+1D0D,U+1D1B,U+1D43,U+1D47-1D49,U+1D4D,U+1D4F-1D50,U+1D52,U+1D56-1D58,U+1D5B,U+1D62-1D65,U+1D9C,U+1DA0,U+1DBB,U+1DBF,U+1E00-1E9B,U+1E9D-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20AF,U+20B1-20B5,U+20B8-20BA,U+20BC-20BF,U+2113,U+2C7C,U+2C7F,U+A7FF}
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(fonts/inter-latin-wght-normal.woff2) format("woff2-variations");unicode-range:U+0,U+20-7E,U+A0-AC,U+AE-FF,U+131,U+152-153,U+1D5-1D8,U+1DB-1DC,U+1DE-1DF,U+1FA-1FB,U+22A-22D,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-304,U+308-30A,U+323,U+327,U+1E08-1E09,U+1E2E-1E2F,U+1E4C-1E4F,U+1EA0-1EA1,U+1EA4-1EAD,U+1EB8-1EB9,U+1EBE-1EC7,U+1ECC-1ECD,U+1ED0-1ED9,U+2002,U+2009,U+200B,U+2010-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+202F,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+FEFF}
 /* VOICE: klidný a praktický nástroj pro varhaníky a sbory, žádná ozdobnost navíc.
    IDEA: list z kancionálu – bílý papír, černá sazba, červené rubriky liturgických knih.
    PICTURE: notová osnova sama – nejdřív prázdná s pozvánkou, pak rozpoznané noty.
@@ -98,7 +105,7 @@ main.band{padding-top:12px}
         <button class="btn" id="sample" type="button">Vyzkoušet ukázku</button>
       </div>
       <input type="file" id="file" accept=".pdf,image/*,.musicxml,.xml" hidden>
-      <p class="small" style="margin-top:18px">Opravené noty z MuseScore můžete nahrát zpět jako MusicXML.<br>Při prvním použití se stáhne asi 145 MB, pak už zůstane v prohlížeči.</p>
+      <p class="small" style="margin-top:18px">Opravené noty z MuseScore můžete nahrát zpět jako MusicXML.<br>Při prvním použití se stáhne asi 90 MB, pak už aplikace zůstane v prohlížeči a funguje i bez internetu.</p>
     </div>
   </div>
   <div class="busy" id="busy" hidden>
@@ -297,7 +304,10 @@ function startOmr() {
     };
     omr.onerror = (e) => rej(new Error(e.message || "Rozpoznávání se nepodařilo spustit."));
   });
-  fetch("sizes.json").then((r) => r.json()).catch(() => ({})).then((sizes) => omr.postMessage({ type: "init", sizes }));
+  // když se spuštění nepovede (třeba výpadek internetu), další pokus začne znovu
+  omrReady.catch(() => { omr.terminate(); omrReady = null; });
+  const json = (path) => fetch(path).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  Promise.all([json("sizes.json"), json("verze.json")]).then(([sizes, { gz }]) => omr.postMessage({ type: "init", sizes, gz }));
   return omrReady;
 }
 const recognizePage = (bytes) => new Promise((res, rej) => { const id = ++msgId; pending.set(id, { res, rej }); omr.postMessage({ type: "recognize", id, bytes }, [bytes.buffer]); });
@@ -324,6 +334,7 @@ function fail(msg) {
 // ---------- hlavní tok
 let score = null, xmls = [], baseName = "noty";
 async function handle(file) {
+  used = true;
   show($("error"), false); stopAudio();
   score = null; audio = null; perf = null; midi = null; ++renderSeq; clearTimeout(timer);
   player.removeAttribute("src"); player.load();
@@ -367,6 +378,7 @@ async function handle(file) {
       if (r.error) continue;
       for (const svg of r.pages) { const d = document.createElement("div"); d.innerHTML = svg; $("pages").append(d); }
     }
+    keepPdfReader();
   } catch (e) {
     console.error(e);
     const msg = String(e.message || e);
@@ -390,8 +402,14 @@ const drop = $("drop");
 drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) handle(f); });
 
 // ---------- zvuk
-const sf2 = fetch("sf/varhany_klavir.sf2").then((r) => { if (!r.ok) throw new Error("Zvuková banka chybí"); return r.arrayBuffer(); });
-M.prepareSynth(sf2);
+// každý nástroj má vlastní banku a stáhne se, až když je potřeba
+const banks = {};
+function bank(instrument) {
+  const p = (banks[instrument] ??= fetch(instrument === "organ" ? "sf/varhany.sf2" : "sf/klavir.sf2")
+    .then((r) => { if (!r.ok) throw new Error("Zvuková banka chybí"); return r.arrayBuffer(); }));
+  p.catch(() => { delete banks[instrument]; });
+  return p;
+}
 let audio = null, perf = null, midi = null, wavUrl = null, renderSeq = 0, timer = null, seeking = false;
 // Přehrávání přes prvek <audio> (ne WebAudio): na iPadu/iPhonu hraje i v tichém režimu,
 // ovládá se ze zamčené obrazovky a nepotřebuje zvláštní odemykání zvuku.
@@ -412,7 +430,9 @@ async function buildAudio() {
   try {
     perf = M.perform(score, { ...S, pedal16: S.pedal16 && S.instrument === "organ" });
     midi = M.toMidi(perf);
-    const a = await M.renderAudio(midi, perf, S.instrument === "organ", (p) => { if (seq === renderSeq) $("audioState").textContent = `Připravuji zvuk… ${Math.round(p * 100)} %`; });
+    const sf2 = await bank(S.instrument);
+    if (seq !== renderSeq) return;
+    const a = await M.renderAudio(sf2, midi, perf, S.instrument === "organ", (p) => { if (seq === renderSeq) $("audioState").textContent = `Připravuji zvuk… ${Math.round(p * 100)} %`; });
     if (seq !== renderSeq) return;
     audio = a;
     if (wavUrl) URL.revokeObjectURL(wavUrl);
@@ -474,6 +494,29 @@ $("dlZip").onclick = async () => {
   xmls.forEach((x, i) => files.push({ name: xmls.length > 1 ? `${baseName} - strana ${i + 1}.musicxml` : `${baseName}.musicxml`, data: x }));
   await saveFile(`${baseName}.zip`, M.makeZip(files));
 };
+
+// ---------- uložení aplikace v prohlížeči (sw.js) a rozpoznávání na více jádrech
+// Spouštěč posílá potřebné hlavičky sám a soubory má na disku, service worker tam není potřeba.
+let used = false; // uživatel už něco nahrál – stránku neobnovovat
+const sw = window.isSecureContext && navigator.serviceWorker;
+if (sw && (sw.controller || !window.crossOriginIsolated)) {
+  const webkit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
+  const reloadOnce = () => {
+    // první návštěva: po obnovení stránky prohlížeč povolí více jader
+    try {
+      if (used || webkit || window.crossOriginIsolated || window.top !== window || sessionStorage.getItem("noty2mp3-obnoveno")) return;
+      sessionStorage.setItem("noty2mp3-obnoveno", "1");
+    } catch { return; }
+    location.reload();
+  };
+  if (sw.controller) reloadOnce(); else sw.addEventListener("controllerchange", reloadOnce, { once: true });
+  sw.register("sw.js", { updateViaCache: "none" }).catch((e) => console.warn(e));
+}
+// Čtečka PDF se doplní do mezipaměti i po fotce, aby bez internetu fungovala celá.
+function keepPdfReader() {
+  if (!sw?.controller) return;
+  for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm"]) fetch(`lib/${f}`).catch(() => {});
+}
 
 paintSettings();
 }

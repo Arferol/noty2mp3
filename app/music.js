@@ -3,7 +3,7 @@
 
 const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const EPS = 1e-6;
-export const GM = { piano: 0, organ: 19, choir: 52 };
+export const GM = { piano: 0, organ: 19 };
 
 const kid = (el, name) => { for (const c of el.children) if (c.localName === name) return c; return null; };
 const kids = (el, name) => [...el.children].filter((c) => c.localName === name);
@@ -213,7 +213,7 @@ export function perform(score, s) {
   const program = organ ? GM.organ : GM.piano;
   return {
     events, tempo: s.tempo, beats: Math.max(1, s.verses | 0) * (len + gap) - gap,
-    programs: { 0: program, 1: GM.organ, 2: program },
+    programs: { 0: program, 1: program, 2: program },
     volumes: { 0: s.melody ? 92 : 110, 1: 112, 2: 127 },
   };
 }
@@ -245,18 +245,9 @@ export function toMidi(perf) {
 }
 
 // ---------- zvuk (FluidSynth ve WebAssembly)
-let synthReady = null;
-export function prepareSynth(sf2Promise) {
-  synthReady ??= (async () => {
-    await JSSynth.waitForReady();
-    return await sf2Promise;
-  })();
-  return synthReady;
-}
-
-// Vyrenderuje MIDI do stereo PCM. onProgress(0..1)
-export async function renderAudio(midi, perf, organ, onProgress, rate = 44100) {
-  const sf2 = await synthReady;
+// Vyrenderuje MIDI do stereo PCM zvukovou bankou sf2 (ArrayBuffer). onProgress(0..1)
+export async function renderAudio(sf2, midi, perf, organ, onProgress, rate = 44100) {
+  await JSSynth.waitForReady();
   const synth = new JSSynth.Synthesizer();
   synth.init(rate);
   try {
