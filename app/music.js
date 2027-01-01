@@ -10,25 +10,64 @@ const kids = (el, name) => [...el.children].filter((c) => c.localName === name);
 const num = (el, name, d = 0) => { const k = el && kid(el, name); return k ? parseFloat(k.textContent) : d; };
 
 // ---------- MusicXML -> skladba
-// Vrací { title, hlasy: [{ staff, voice, notes: [{ t, d, midi, fermata }] }], length }
-export function parseMusicXML(text) {
+// Vrací { title, voices: [{ staff, voice, notes: [{ t, d, midi, fermata }] }], length }
+export const parseMusicXML = (text) => parsePages([text]);
+
+// Spojí strany za sebe a rozvine repetice (i když začínají na jedné straně a končí na jiné).
+export function parsePages(texts) {
+  const pages = texts.map(readPage);
+  const slotOf = pairVoices(pages);
+  const measures = pages.flatMap((p, i) => p.measures.map((m) => ({ ...m, page: i })));
+  const voices = new Map(), open = new Map(); // open = svázané noty: hlas/výška -> nota
+  let mStart = 0;
+  for (const i of playOrder(measures)) {
+    const m = measures[i];
+    for (const n of m.notes) {
+      const slot = slotOf[m.page].get(`${n.staff}/${n.voice}`);
+      const t = mStart + n.t, tieKey = `${slot.key}/${n.midi}`, prev = open.get(tieKey);
+      if (n.tieStop && prev && Math.abs(prev.t + prev.d - t) < 0.01) {
+        prev.d += n.d; prev.fermata = prev.fermata || n.fermata;
+        if (!n.tieStart) open.delete(tieKey);
+        continue;
+      }
+      if (!voices.has(slot.key)) voices.set(slot.key, { staff: slot.staff, voice: slot.voice, notes: [] });
+      const note = { t, d: n.d, midi: n.midi, fermata: n.fermata };
+      voices.get(slot.key).notes.push(note);
+      if (n.tieStart) open.set(tieKey, note);
+    }
+    mStart += m.len;
+  }
+  const list = [...voices.values()];
+  for (const v of list) v.notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  list.sort((a, b) => a.staff - b.staff || mean(b) - mean(a));
+  return { title: pages[0].title, voices: list, length: mStart };
+}
+
+// Jedna strana -> takty { len, notes, forward, backward, ending }; party se skládají přes sebe.
+function readPage(text) {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("Soubor není platné MusicXML.");
   const title = doc.querySelector("work-title, movement-title")?.textContent?.trim() || "";
-  const voices = new Map();
-  let total = 0, partIdx = 0;
+  const measures = [];
+  let partIdx = 0;
   for (const part of doc.getElementsByTagName("part")) {
     partIdx++;
-    let divisions = 1, mStart = 0;
-    const open = new Map(); // svázané noty: klíč -> nota
-    for (const m of kids(part, "measure")) {
-      let cur = 0, maxCur = 0, lastStart = 0;
+    let divisions = 1, ending = null; // ending = čísla právě otevřené prima/sekunda volty
+    kids(part, "measure").forEach((m, mi) => {
+      const out = (measures[mi] ??= { len: 0, notes: [], forward: false, backward: 0, ending: null });
+      let cur = 0, maxCur = 0, lastStart = 0, closes = false;
       for (const el of m.children) {
         const tag = el.localName;
         if (tag === "attributes") { const dv = kid(el, "divisions"); if (dv) divisions = parseFloat(dv.textContent) || 1; }
         else if (tag === "backup") cur -= num(el, "duration") / divisions;
         else if (tag === "forward") { cur += num(el, "duration") / divisions; maxCur = Math.max(maxCur, cur); }
-        else if (tag === "note") {
+        else if (tag === "barline") {
+          const rep = kid(el, "repeat"), end = kid(el, "ending");
+          if (rep?.getAttribute("direction") === "forward") out.forward = true;
+          else if (rep) out.backward = parseInt(rep.getAttribute("times"), 10) || 2;
+          if (end?.getAttribute("type") === "start") ending = (end.getAttribute("number") || "").match(/\d+/g)?.map(Number) || null;
+          else if (end) closes = true;
+        } else if (tag === "note") {
           if (kid(el, "grace")) continue;
           const isChord = !!kid(el, "chord");
           const dur = num(el, "duration") / divisions;
@@ -36,52 +75,77 @@ export function parseMusicXML(text) {
           if (!isChord) { lastStart = cur; cur += dur; maxCur = Math.max(maxCur, cur); }
           const pitch = kid(el, "pitch");
           if (!pitch || kid(el, "rest")) continue;
-          const midi = 12 * (num(pitch, "octave") + 1) + STEP[kid(pitch, "step").textContent.trim()] + num(pitch, "alter");
-          const staff = partIdx * 10 + (num(el, "staff", 1) | 0);
-          const voice = kid(el, "voice")?.textContent.trim() || "1";
-          const key = `${staff}/${voice}`;
           const nots = kid(el, "notations");
-          const fermata = !!(nots && kid(nots, "fermata"));
           const ties = kids(el, "tie").map((t) => t.getAttribute("type"));
-          const t = mStart + start;
-          const tieKey = `${key}/${midi}`;
-          const prev = open.get(tieKey);
-          if (ties.includes("stop") && prev && Math.abs(prev.t + prev.d - t) < 0.01) {
-            prev.d += dur; prev.fermata = prev.fermata || fermata;
-            if (!ties.includes("start")) open.delete(tieKey);
-            continue;
-          }
-          if (!voices.has(key)) voices.set(key, { staff, voice, notes: [] });
-          const n = { t, d: dur, midi, fermata };
-          voices.get(key).notes.push(n);
-          if (ties.includes("start")) open.set(tieKey, n);
+          out.notes.push({
+            staff: partIdx * 10 + (num(el, "staff", 1) | 0), voice: kid(el, "voice")?.textContent.trim() || "1",
+            t: start, d: dur, midi: 12 * (num(pitch, "octave") + 1) + STEP[kid(pitch, "step").textContent.trim()] + num(pitch, "alter"),
+            fermata: !!(nots && kid(nots, "fermata")), tieStart: ties.includes("start"), tieStop: ties.includes("stop"),
+          });
         }
       }
-      mStart += maxCur;
-    }
-    total = Math.max(total, mStart);
+      out.len = Math.max(out.len, maxCur);
+      out.ending ??= ending;
+      if (closes) ending = null;
+    });
   }
-  const list = [...voices.values()].filter((v) => v.notes.length);
-  for (const v of list) v.notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
-  list.sort((a, b) => a.staff - b.staff || mean(b) - mean(a));
-  return { title, voices: list, length: total };
+  return { title, measures };
+}
+
+// Pořadí, v jakém takty zazní: repetice i prima/sekunda volta.
+function playOrder(ms) {
+  const order = [];
+  let start = 0, pass = 1;
+  for (let i = 0; i < ms.length;) {
+    const m = ms[i];
+    // po opuštění volt začíná nový úsek
+    if (pass > 1 && !m.ending && ms[i - 1]?.ending && i > start) { start = i; pass = 1; }
+    if (m.forward && i !== start) { start = i; pass = 1; }
+    // při opakování vynechat volty pro jiný průchod
+    if (pass > 1 && m.ending && !m.ending.includes(pass)) { i++; continue; }
+    order.push(i);
+    if (m.backward) {
+      let passes = m.backward;
+      if (m.ending) for (let k = i; k < ms.length && ms[k].ending && !(k > i && ms[k].forward); k++) passes = Math.max(passes, ...ms[k].ending);
+      passes = Math.min(passes, 8);
+      if (pass < passes) { pass++; i = start; continue; }
+      start = i + 1; pass = 1;
+    }
+    i++;
+  }
+  return order;
+}
+
+// Ke každému hlasu na každé straně najde společný hlas celé skladby. Strany se mohou lišit
+// počtem hlasů: osnovy se párují shora, osamocený hlas ve spodní osnově je bas, jinde vrchní hlas.
+function pairVoices(pages) {
+  const layouts = pages.map((p) => {
+    const staves = new Map(); // osnova -> hlas -> výšky
+    for (const m of p.measures) for (const n of m.notes) {
+      if (!staves.has(n.staff)) staves.set(n.staff, new Map());
+      const vs = staves.get(n.staff);
+      if (!vs.has(n.voice)) vs.set(n.voice, []);
+      vs.get(n.voice).push(n);
+    }
+    return [...staves].sort((a, b) => a[0] - b[0]).map(([staff, vs]) => ({
+      staff, voices: [...vs].sort((a, b) => mean({ notes: b[1] }) - mean({ notes: a[1] })).map(([v]) => v),
+    }));
+  });
+  const nStaves = Math.max(0, ...layouts.map((l) => l.length));
+  const nVoices = Array.from({ length: nStaves }, (_, s) => Math.max(...layouts.map((l) => l[s]?.voices.length || 0)));
+  const model = layouts.find((l) => l.length === nStaves);
+  return layouts.map((l) => {
+    const map = new Map();
+    l.forEach(({ staff, voices }, s) => voices.forEach((voice, v) => {
+      const bottom = s > 0 && s === nStaves - 1 && v === voices.length - 1;
+      const rank = bottom ? nVoices[s] - 1 : v;
+      map.set(`${staff}/${voice}`, { key: `${s}/${rank}`, staff: model[s].staff, voice: String(rank + 1) });
+    }));
+    return map;
+  });
 }
 
 const mean = (v) => v.notes.reduce((a, n) => a + n.midi, 0) / v.notes.length;
-
-// Spojí několik stran za sebe (hlasy se párují podle pořadí osnovy a výšky).
-export function concatScores(scores) {
-  if (scores.length === 1) return scores[0];
-  const out = { title: scores[0].title, voices: [], length: 0 };
-  for (const s of scores) {
-    s.voices.forEach((v, i) => {
-      const target = out.voices[i] || (out.voices[i] = { staff: v.staff, voice: v.voice, notes: [] });
-      for (const n of v.notes) target.notes.push({ ...n, t: n.t + out.length });
-    });
-    out.length += s.length;
-  }
-  return out;
-}
 
 // Popis rozpoznané sazby pro uživatele.
 export function describe(score) {

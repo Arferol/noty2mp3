@@ -1,0 +1,7 @@
+{
+  "name": "noty2mp3-testy",
+  "private": true,
+  "license": "AGPL-3.0",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.63.0" }
+}

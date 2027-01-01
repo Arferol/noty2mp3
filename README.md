@@ -46,6 +46,18 @@ MusicXML ──Verovio──► noty na obrazovce
 | `launcher/` | spouštěč v Go – místní server + otevření prohlížeče |
 | `python/` | `noty2mp3.py` – verze pro příkazovou řádku; `homr_web.py` – homr bez onnxruntime |
 | `tools/` | výřez zvukové banky, sestavení spouštěčů a balíčku |
+| `test/` | automatické testy v prohlížeči (Playwright) |
+
+## Testy
+
+```
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Testují načítání PDF (včetně not vložených jako obrázek), repetice, spojování stran
+a jeden celý průchod od PDF k MP3. Na GitHubu běží u každého pull requestu.
 
 ## Zapnutí GitHub Pages
 
@@ -65,5 +77,6 @@ zadejte verzi, např. `v1.0`). Sestaví spouštěče a nahraje `Noty do MP3.zip`
 Kód je pod licencí **AGPL-3.0** (stejně jako homr, ze kterého vychází). Modely homr
 byly trénovány i na datech jen pro nekomerční použití, aplikace je proto určena pro
 nekomerční účely. Použité knihovny: Pyodide (MPL-2.0), NumPy, OpenCV, Pillow,
-ONNX Runtime Web (MIT), Verovio (LGPL-3.0), pdf.js (Apache-2.0), FluidSynth /
+ONNX Runtime Web (MIT), Verovio (LGPL-3.0), pdf.js (Apache-2.0) s dekodéry OpenJPEG, PDFium JBIG2 a qcms
+(licence v `app/lib/wasm/`), FluidSynth /
 js-synthesizer (LGPL-2.1, BSD-3), FluidR3 GM (MIT), lamejs (LGPL-3.0).
