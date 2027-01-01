@@ -17,7 +17,7 @@ Linux:    spusťte ./noty2mp3-linux (případně nejdřív: chmod +x noty2mp3-li
 Otevře se prohlížeč s aplikací. Malé okno programu nechte otevřené – jeho
 zavřením aplikaci ukončíte. Složka "app" musí ležet vedle programu.
 
-Při prvním rozpoznávání se modely načtou (asi 145 MB z disku), další
+Při prvním rozpoznávání se modely načtou (asi 130 MB z disku), další
 spuštění už jsou rychlejší.
 
 
@@ -36,8 +36,9 @@ webhosting – nepotřebuje PHP ani databázi. Musí běžet na https.
     Nakopírujte obsah složky "app" do sdílené složky "web" a otevřete ji
     přes https adresu NASu.
 
-Na webu běží rozpoznávání v jednom vlákně, takže je asi o třetinu pomalejší
-než přes spouštěč na vlastním počítači.
+V Chrome, Edge a Firefoxu běží rozpoznávání i na webu na více jádrech.
+V Safari (iPad, iPhone, Mac) běží na jednom, takže je pomalejší.
+Po prvním použití aplikace funguje i bez internetu a dá se přidat na plochu.
 
 
 TIPY

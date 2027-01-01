@@ -18,7 +18,8 @@ const post = (m) => self.postMessage(m);
 const status = (text, done = 0, total = 0) => post({ type: "status", text, done, total });
 
 // Stáhne soubor (s mezipamětí prohlížeče, ať se příště nestahuje znovu) a hlásí průběh.
-let SIZES = {};
+let SIZES = {}, GZ = {}; // GZ = velikosti zabalených souborů (jen na webu, viz tools/web.mjs)
+const downloadSize = (path) => GZ[path] || SIZES[path] || 0;
 async function fetchCached(path, onBytes) {
   // velikost souboru v adrese: po aktualizaci aplikace se nepoužije stará verze z mezipaměti
   const url = BASE + path + (SIZES[path] ? `?v=${SIZES[path]}` : "");
@@ -27,20 +28,15 @@ async function fetchCached(path, onBytes) {
   if (cache) {
     try {
       const hit = await cache.match(url);
-      if (hit) { const buf = await hit.arrayBuffer(); onBytes(buf.byteLength); return new Uint8Array(buf); }
+      if (hit) { const buf = await hit.arrayBuffer(); onBytes(downloadSize(path)); return new Uint8Array(buf); }
     } catch { /* ignorovat */ }
   }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Nepodařilo se stáhnout ${path} (${res.status})`);
-  const reader = res.body.getReader();
-  const parts = []; let len = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value); len += value.length; onBytes(value.length);
+  let out = null;
+  if (GZ[path] && self.DecompressionStream) {
+    try { out = await download(`${BASE}${path}.gz?v=${SIZES[path]}`, path, onBytes, true); }
+    catch (e) { console.warn(e); } // zkusit nezabalený soubor
   }
-  const out = new Uint8Array(len); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
+  out ??= await download(url, path, onBytes, false);
   if (cache) {
     try {
       for (const k of await cache.keys()) if (k.url.split("?")[0] === BASE + path && k.url !== url) await cache.delete(k);
@@ -50,16 +46,18 @@ async function fetchCached(path, onBytes) {
   return out;
 }
 
-async function init(sizes, opts = {}) {
-  SIZES = sizes || {};
-  const total = Object.values(MODELS).flat().reduce((a, p) => a + (sizes[p] || 0), 0);
-  let got = 0;
-  const tick = (n) => { got += n; status("Stahuji modely pro rozpoznávání not", got, total); };
+async function download(url, path, onBytes, packed) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Nepodařilo se stáhnout ${path} (${res.status})`);
+  let body = res.body.pipeThrough(new TransformStream({ transform(c, ctl) { onBytes(c.length); ctl.enqueue(c); } }));
+  if (packed) body = body.pipeThrough(new DecompressionStream("gzip"));
+  const out = new Uint8Array(await new Response(body).arrayBuffer());
+  if (SIZES[path] && out.length !== SIZES[path]) throw new Error(`Soubor ${path} se nestáhl celý.`);
+  return out;
+}
 
-  // Vícevláknové ONNX Runtime jen tam, kde to prohlížeč opravdu dovolí (spouštěč s izolací stránky).
-  // Jinde (GitHub Pages, iPad/iPhone) jednovláknové sestavení 1.18 s běžnou pamětí –
-  // vícevláknové si rezervuje velkou sdílenou paměť a Safari to odmítne ("Out of memory").
-  if (self.crossOriginIsolated && !opts.single) {
+async function loadOrt(multi) {
+  if (multi) {
     ort = await import("./ort/ort.wasm.min.mjs");
     ort.env.wasm.wasmPaths = BASE + "ort/";
     ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
@@ -71,6 +69,19 @@ async function init(sizes, opts = {}) {
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
   }
+}
+
+async function init(sizes, gz, opts = {}) {
+  SIZES = sizes || {}; GZ = gz || {};
+  const total = Object.values(MODELS).flat().reduce((a, p) => a + downloadSize(p), 0);
+  let got = 0;
+  const tick = (n) => { got = Math.min(total, got + n); status("Stahuji modely pro rozpoznávání not", got, total); };
+
+  // Vícevláknové ONNX Runtime jen tam, kde to prohlížeč opravdu dovolí (spouštěč s izolací stránky).
+  // Jinde (GitHub Pages, iPad/iPhone) jednovláknové sestavení 1.18 s běžnou pamětí –
+  // vícevláknové si rezervuje velkou sdílenou paměť a Safari to odmítne ("Out of memory").
+  let multi = self.crossOriginIsolated && !opts.single;
+  await loadOrt(multi);
 
   // Python + homr
   status("Spouštím Python v prohlížeči");
@@ -83,15 +94,23 @@ async function init(sizes, opts = {}) {
     homr = py.pyimport("homr_web");
   })();
 
-  // modely
-  for (const [name, files] of Object.entries(MODELS)) {
-    const chunks = [];
-    for (const f of files) chunks.push(await fetchCached(f, tick));
-    const size = chunks.reduce((a, c) => a + c.length, 0);
-    const buf = new Uint8Array(size); let o = 0;
-    for (const c of chunks) { buf.set(c, o); o += c.length; }
-    status("Připravuji neuronové sítě", got, total);
-    sessions[name] = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  const loadModels = async () => {
+    for (const [name, files] of Object.entries(MODELS)) {
+      const chunks = [];
+      for (const f of files) chunks.push(await fetchCached(f, tick));
+      const size = chunks.reduce((a, c) => a + c.length, 0);
+      const buf = new Uint8Array(size); let o = 0;
+      for (const c of chunks) { buf.set(c, o); o += c.length; }
+      status("Připravuji neuronové sítě", got, total);
+      sessions[name] = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+    }
+  };
+  try { await loadModels(); } catch (e) {
+    if (!multi) throw e;
+    // zařízení vícevláknový výpočet neuneslo (málo paměti) – pokračovat na jednom jádře
+    console.warn(e); multi = false; got = 0;
+    await loadOrt(false);
+    await loadModels();
   }
   status("Připravuji Python a OpenCV");
   await pyReady;
@@ -186,7 +205,7 @@ await homr_web.recognize("/tmp/page.png", _Backend(), _progress)
 self.onmessage = async (e) => {
   const m = e.data;
   try {
-    if (m.type === "init") { await init(m.sizes || {}, m.opts || {}); post({ type: "ready" }); }
+    if (m.type === "init") { await init(m.sizes, m.gz, m.opts || {}); post({ type: "ready" }); }
     else if (m.type === "recognize") { await recognize(m.id, m.bytes); }
   } catch (err) {
     post({ type: "error", id: m.id, message: String(err && err.message || err) });
