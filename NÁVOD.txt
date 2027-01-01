@@ -45,9 +45,13 @@ TIPY
 ----
 - Fotografujte rovně, bez stínu a celou stránku. Jedna píseň na soubor.
 - Tištěné noty fungují dobře, rukopis ne. Akordy a text písně se nečtou.
-- Rozpoznané noty vždy porovnejte s originálem. Chybu opravíte v programu
-  MuseScore: stáhněte "MIDI + MusicXML (ZIP)", otevřete .musicxml
-  v MuseScore, opravte, uložte (Exportovat > MusicXML) a nahrajte zpět.
+- Rozpoznané noty vždy porovnejte s originálem. Chybu opravíte přímo
+  v aplikaci: klepněte na notu a dole změňte výšku, délku nebo posuvku,
+  notu smažte nebo přidejte další. Vedle uvidíte stejné místo v originálu.
+  Na počítači fungují i klávesy: šipky nahoru a dolů mění výšku, šipky
+  do stran přecházejí mezi notami, Delete maže, Ctrl+Z vrací zpět.
+- Větší úpravy jdou udělat v programu MuseScore: stáhněte "MIDI + MusicXML
+  (ZIP)", otevřete .musicxml, upravte, exportujte a nahrajte zpět.
 - Varhany: nejnižší hlas hraje pedál, volitelně s 16' (o oktávu níž).
 - Nastavíte tempo, počet slok, transpozici a zvýraznění melodie.
 
